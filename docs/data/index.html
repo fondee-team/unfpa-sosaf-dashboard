@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard สถิติการใช้งาน Traffy Fondue</title>
+    <!-- ใช้ Tailwind CSS สำหรับความสวยงามและ Responsive -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- ใช้ Chart.js สำหรับวาดกราฟ -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600&display=swap');
+        body { font-family: 'Kanit', sans-serif; background-color: #f3f4f6; }
+        .table-container { max-height: 600px; overflow-y: auto; }
+        /* Sticky header สำหรับตาราง */
+        th { position: sticky; top: 0; background-color: #f9fafb; z-index: 10; }
+    </style>
+</head>
+<body class="text-gray-800">
+
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <!-- Header -->
+        <div class="flex flex-col md:flex-row justify-between items-center mb-8 gap-4">
+            <div>
+                <h1 class="text-3xl font-bold text-blue-700">สถิติเจ้าหน้าที่ Traffy Fondue</h1>
+                <p class="text-gray-500 mt-1">อัปเดตข้อมูลอัตโนมัติจากฐานข้อมูล</p>
+            </div>
+            
+            <div class="flex items-center gap-3 bg-white p-3 rounded-lg shadow-sm border border-gray-200">
+                <label for="dateSelector" class="font-medium text-gray-700">เลือกวันที่ข้อมูล:</label>
+                <select id="dateSelector" class="border border-gray-300 rounded-md p-2 outline-none focus:ring-2 focus:ring-blue-500" onchange="loadDataForSelectedDate()">
+                    <option value="">กำลังโหลด...</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- Summary Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+            <div class="bg-white rounded-xl shadow-sm p-6 border border-gray-100 border-l-4 border-l-blue-500">
+                <h3 class="text-gray-500 text-sm font-medium">รวมจำนวนจังหวัด</h3>
+                <p id="totalProvinces" class="text-3xl font-bold mt-2">0</p>
+            </div>
+            <div class="bg-white rounded-xl shadow-sm p-6 border border-gray-100 border-l-4 border-l-green-500">
+                <h3 class="text-gray-500 text-sm font-medium">รวมหน่วยงานทั้งหมด</h3>
+                <p id="totalGroups" class="text-3xl font-bold mt-2">0</p>
+            </div>
+            <div class="bg-white rounded-xl shadow-sm p-6 border border-gray-100 border-l-4 border-l-purple-500">
+                <h3 class="text-gray-500 text-sm font-medium">รวมเจ้าหน้าที่ทั้งหมด (คน)</h3>
+                <p id="totalStaff" class="text-3xl font-bold mt-2">0</p>
+            </div>
+        </div>
+
+        <!-- Chart Section -->
+        <div class="bg-white rounded-xl shadow-sm p-6 mb-8 border border-gray-100">
+            <h2 class="text-xl font-semibold mb-4 text-gray-700">จำนวนเจ้าหน้าที่รวมแยกตามจังหวัด</h2>
+            <div class="relative h-80 w-full">
+                <canvas id="staffChart"></canvas>
+            </div>
+        </div>
+
+        <!-- Table Section -->
+        <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+            <div class="p-6 border-b border-gray-100 flex justify-between items-center">
+                <h2 class="text-xl font-semibold text-gray-700">รายชื่อหน่วยงานและการเข้าใช้งาน</h2>
+                <input type="text" id="searchInput" placeholder="ค้นหาชื่อหน่วยงาน หรือจังหวัด..." class="border border-gray-300 rounded-md p-2 w-64 outline-none focus:ring-2 focus:ring-blue-500" onkeyup="filterTable()">
+            </div>
+            <div class="table-container">
+                <table class="min-w-full divide-y divide-gray-200" id="dataTable">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">รหัสกลุ่ม</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">จังหวัด</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ชื่อหน่วยงาน</th>
+                            <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">จำนวน จนท.</th>
+                            <th class="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">ล็อกอินล่าสุด</th>
+                        </tr>
+                    </thead>
+                    <tbody class="bg-white divide-y divide-gray-200" id="tableBody">
+                        <!-- Data will be populated here -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        
+        <!-- Loading overlay -->
+        <div id="loading" class="fixed inset-0 bg-white bg-opacity-80 flex justify-center items-center z-50 hidden">
+            <div class="animate-spin rounded-full h-16 w-16 border-b-4 border-blue-600"></div>
+        </div>
+    </div>
+
+    <script>
+        let myChart = null;
+        let currentData = [];
+
+        // 1. โหลดสารบัญวันที่ตอนเปิดเว็บ
+        async function initialize() {
+            showLoading(true);
+            try {
+                // เติม Cache-Busting ป้องกัน Browser จำไฟล์เก่า
+                const response = await fetch(`data/index.json?t=${new Date().getTime()}`);
+                if (!response.ok) throw new Error("ไม่พบไฟล์ index.json (อาจยังไม่มีการรันสคริปต์)");
+                
+                const dates = await response.json();
+                const selector = document.getElementById('dateSelector');
+                selector.innerHTML = ''; // Clear
+                
+                if (dates.length === 0) {
+                    selector.innerHTML = '<option value="">ไม่มีข้อมูล</option>';
+                    return;
+                }
+
+                dates.forEach(date => {
+                    const option = document.createElement('option');
+                    option.value = date;
+                    option.textContent = date;
+                    selector.appendChild(option);
+                });
+
+                // โหลดข้อมูลของวันล่าสุด (อันดับแรกใน Array)
+                await loadData(dates[0]);
+            } catch (error) {
+                console.error("Error init:", error);
+                document.getElementById('dateSelector').innerHTML = '<option value="">ไม่พบข้อมูล</option>';
+            } finally {
+                showLoading(false);
+            }
+        }
+
+        // 2. ฟังก์ชันเมื่อผู้ใช้เปลี่ยนวันที่ใน Dropdown
+        async function loadDataForSelectedDate() {
+            const date = document.getElementById('dateSelector').value;
+            if (date) {
+                showLoading(true);
+                await loadData(date);
+                showLoading(false);
+            }
+        }
+
+        // 3. โหลดไฟล์ JSON ตามวันที่ระบุ
+        async function loadData(dateString) {
+            try {
+                const response = await fetch(`data/${dateString}.json?t=${new Date().getTime()}`);
+                currentData = await response.json();
+                renderDashboard(currentData);
+            } catch (error) {
+                console.error("Error loading data:", error);
+                alert("ไม่สามารถโหลดข้อมูลของวันที่ " + dateString + " ได้");
+            }
+        }
+
+        // 4. วาด Dashboard (การ์ดสรุป, กราฟ, ตาราง)
+        function renderDashboard(data) {
+            // คำนวณภาพรวม
+            const provinces = [...new Set(data.map(item => item.province))];
+            const totalGroups = data.length;
+            const totalStaff = data.reduce((sum, item) => sum + item.staff_count, 0);
+
+            document.getElementById('totalProvinces').textContent = provinces.length;
+            document.getElementById('totalGroups').textContent = totalGroups.toLocaleString();
+            document.getElementById('totalStaff').textContent = totalStaff.toLocaleString();
+
+            // จัดกลุ่มข้อมูลสำหรับวาดกราฟ (รวม จนท. แยกตามจังหวัด)
+            const provinceData = {};
+            data.forEach(item => {
+                if (!provinceData[item.province]) provinceData[item.province] = 0;
+                provinceData[item.province] += item.staff_count;
+            });
+
+            // เรียงลำดับกราฟจากจังหวัดที่มี จนท. มากไปน้อย
+            const sortedProvinces = Object.keys(provinceData).sort((a, b) => provinceData[b] - provinceData[a]);
+            const chartLabels = sortedProvinces;
+            const chartData = sortedProvinces.map(p => provinceData[p]);
+
+            renderChart(chartLabels, chartData);
+            renderTable(data);
+        }
+
+        // วาดกราฟแท่ง
+        function renderChart(labels, data) {
+            const ctx = document.getElementById('staffChart').getContext('2d');
+            
+            // ลบกราฟเก่าทิ้งก่อนวาดใหม่ (ป้องกันการวาดซ้อนกัน)
+            if (myChart) {
+                myChart.destroy();
+            }
+
+            myChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'จำนวนเจ้าหน้าที่รวม (คน)',
+                        data: data,
+                        backgroundColor: 'rgba(59, 130, 246, 0.7)', // Tailwind Blue-500
+                        borderColor: 'rgb(37, 99, 235)', // Tailwind Blue-600
+                        borderWidth: 1,
+                        borderRadius: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false }
+                    },
+                    scales: {
+                        y: { beginAtZero: true }
+                    }
+                }
+            });
+        }
+
+        // วาดตาราง
+        function renderTable(data) {
+            const tbody = document.getElementById('tableBody');
+            tbody.innerHTML = '';
+
+            data.forEach(item => {
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-gray-50 transition-colors duration-150";
+                
+                // เช็คว่าล็อกอินล่าสุดเป็น '-' หรือไม่
+                const loginStatus = item.last_login === '-' 
+                    ? '<span class="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-red-100 text-red-800">ยังไม่มีการใช้งาน</span>'
+                    : `<span class="text-sm text-gray-600">${item.last_login}</span>`;
+
+                tr.innerHTML = `
+                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">${item.group_id}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 province-cell">${item.province}</td>
+                    <td class="px-6 py-4 text-sm text-gray-900 font-medium name-cell">${item.fonduegroup_name}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right font-bold">${item.staff_count.toLocaleString()}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-center">${loginStatus}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        // ระบบค้นหาในตาราง
+        function filterTable() {
+            const input = document.getElementById("searchInput").value.toLowerCase();
+            const rows = document.getElementById("tableBody").getElementsByTagName("tr");
+
+            for (let i = 0; i < rows.length; i++) {
+                const province = rows[i].querySelector(".province-cell").textContent.toLowerCase();
+                const name = rows[i].querySelector(".name-cell").textContent.toLowerCase();
+                
+                if (province.includes(input) || name.includes(input)) {
+                    rows[i].style.display = "";
+                } else {
+                    rows[i].style.display = "none";
+                }
+            }
+        }
+
+        function showLoading(show) {
+            const loader = document.getElementById('loading');
+            if (show) loader.classList.remove('hidden');
+            else loader.classList.add('hidden');
+        }
+
+        // เริ่มต้นการทำงานเมื่อโหลดหน้าเว็บเสร็จ
+        window.onload = initialize;
+    </script>
+</body>
+</html>
