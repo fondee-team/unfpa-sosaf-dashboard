@@ -4,105 +4,276 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Dashboard สถิติการใช้งาน Traffy Fondue</title>
-    <!-- ใช้ Tailwind CSS สำหรับความสวยงามและ Responsive -->
+    <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- ใช้ Chart.js สำหรับวาดกราฟ -->
+    <!-- Chart.js -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600&display=swap');
-        body { font-family: 'Kanit', sans-serif; background-color: #f3f4f6; }
-        .table-container { max-height: 600px; overflow-y: auto; }
-        /* Sticky header สำหรับตาราง */
-        th { position: sticky; top: 0; background-color: #f9fafb; z-index: 10; }
+        @import url('https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap');
+        body { 
+            font-family: 'Kanit', sans-serif; 
+            background: linear-gradient(to bottom right, #f8fafc, #f1f5f9); 
+            min-height: 100vh;
+            color: #0f172a; 
+        }
+        .table-container { 
+            max-height: calc(100vh - 380px); 
+            overflow-y: auto; 
+            overflow-x: auto; 
+            -webkit-overflow-scrolling: touch;
+        }
+        /* Sticky header */
+        th { position: sticky; top: 0; background-color: #f8fafc; z-index: 10; box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+        
+        /* Custom Scrollbar for better UX */
+        .custom-scrollbar::-webkit-scrollbar { width: 8px; height: 8px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #e2e8f0; border-radius: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #64748b; }
+        
+        /* Sidebar active state */
+        .sidebar-btn { min-height: 48px; }
+        .sidebar-btn.active { 
+            background-color: #1d4ed8; 
+            color: #ffffff; 
+            box-shadow: 0 4px 6px -1px rgba(29, 78, 216, 0.3); 
+            border-color: #1d4ed8; 
+        }
+        .sidebar-btn.active .badge { background-color: #ffffff; color: #1e3a8a; }
+        .sidebar-btn.inactive { background-color: #ffffff; color: #334155; border-color: #cbd5e1; }
+        .sidebar-btn.inactive:hover { background-color: #f1f5f9; border-color: #94a3b8; color: #0f172a; }
+
+        /* Focus styles for WCAG */
+        *:focus-visible {
+            outline: 3px solid #2563eb;
+            outline-offset: 2px;
+            border-radius: 4px;
+        }
+        
+        /* Sorting arrows */
+        .sort-icon {
+            display: inline-block;
+            width: 1.2em;
+            color: #94a3b8;
+            font-size: 0.8em;
+            margin-left: 4px;
+        }
+        .sort-active { color: #2563eb; }
     </style>
 </head>
-<body class="text-gray-800">
+<body class="antialiased">
 
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <!-- Header -->
-        <div class="flex flex-col md:flex-row justify-between items-center mb-8 gap-4">
-            <div>
-                <h1 class="text-3xl font-bold text-blue-700">สถิติเจ้าหน้าที่ Traffy Fondue</h1>
-                <p class="text-gray-500 mt-1">อัปเดตข้อมูลอัตโนมัติจากฐานข้อมูล</p>
+    <!-- Header / Nav -->
+    <header class="bg-white border-b border-slate-300 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-col md:flex-row justify-between items-start md:items-center h-auto py-4 gap-4">
+                <div class="flex items-center gap-4">
+                    <div class="w-14 h-14 bg-gradient-to-br from-blue-700 to-blue-900 text-white rounded-xl flex items-center justify-center font-bold text-2xl shadow-lg shrink-0" aria-hidden="true">
+                        TF
+                    </div>
+                    <div>
+                        <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 leading-tight">สถิติเจ้าหน้าที่ Traffy Fondue</h1>
+                        <p class="text-base text-slate-600 font-medium">ระบบรายงานและติดตามการทำงานรายจังหวัด</p>
+                    </div>
+                </div>
+                
+                <div class="flex items-center gap-3 bg-slate-50 p-2.5 rounded-xl border border-slate-300 shadow-inner w-full md:w-auto">
+                    <label for="dateSelector" class="font-semibold text-slate-800 text-base whitespace-nowrap flex items-center gap-2">
+                        <span aria-hidden="true" class="text-xl">📅</span> ข้อมูลวันที่:
+                    </label>
+                    <select id="dateSelector" class="bg-white border border-slate-400 rounded-lg py-2 px-3 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600 font-bold text-blue-800 cursor-pointer shadow-sm text-base w-full min-h-[44px]" onchange="loadDataForSelectedDate()" aria-label="เลือกวันที่เพื่อดูข้อมูลสถิติ">
+                        <option value="">กำลังโหลดข้อมูล...</option>
+                    </select>
+                </div>
             </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div class="flex flex-col lg:flex-row gap-8">
             
-            <div class="flex items-center gap-3 bg-white p-3 rounded-lg shadow-sm border border-gray-200">
-                <label for="dateSelector" class="font-medium text-gray-700">เลือกวันที่ข้อมูล:</label>
-                <select id="dateSelector" class="border border-gray-300 rounded-md p-2 outline-none focus:ring-2 focus:ring-blue-500" onchange="loadDataForSelectedDate()">
-                    <option value="">กำลังโหลด...</option>
-                </select>
-            </div>
-        </div>
+            <!-- Left Sidebar (Tabs Replacement) -->
+            <nav class="w-full lg:w-80 flex-shrink-0" aria-label="เมนูเลือกพื้นที่แสดงผล">
+                
+                <!-- Mobile Select (Visible only on small screens) -->
+                <div class="lg:hidden mb-4">
+                    <label for="mobileProvinceSelect" class="sr-only">เลือกจังหวัด</label>
+                    <select id="mobileProvinceSelect" class="w-full border-2 border-slate-300 rounded-xl py-3 px-4 text-base font-bold text-slate-800 outline-none focus:ring-2 focus:ring-blue-600 shadow-sm" onchange="selectProvince(this.value)">
+                        <option value="all">🌍 ภาพรวมประเทศ</option>
+                        <!-- Mobile options injected dynamically -->
+                    </select>
+                </div>
 
-        <!-- Summary Cards -->
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-            <div class="bg-white rounded-xl shadow-sm p-6 border border-gray-100 border-l-4 border-l-blue-500">
-                <h3 class="text-gray-500 text-sm font-medium">รวมจำนวนจังหวัด</h3>
-                <p id="totalProvinces" class="text-3xl font-bold mt-2">0</p>
-            </div>
-            <div class="bg-white rounded-xl shadow-sm p-6 border border-gray-100 border-l-4 border-l-green-500">
-                <h3 class="text-gray-500 text-sm font-medium">รวมหน่วยงานทั้งหมด</h3>
-                <p id="totalGroups" class="text-3xl font-bold mt-2">0</p>
-            </div>
-            <div class="bg-white rounded-xl shadow-sm p-6 border border-gray-100 border-l-4 border-l-purple-500">
-                <h3 class="text-gray-500 text-sm font-medium">รวมเจ้าหน้าที่ทั้งหมด (คน)</h3>
-                <p id="totalStaff" class="text-3xl font-bold mt-2">0</p>
-            </div>
-        </div>
+                <!-- Desktop Sidebar (Hidden on mobile) -->
+                <div class="hidden lg:block bg-white rounded-2xl shadow-md border border-slate-200 p-5 sticky top-28">
+                    <h2 class="text-base font-bold text-slate-700 uppercase tracking-widest mb-3 px-2" id="sidebar-heading">เลือกพื้นที่</h2>
+                    
+                    <!-- ช่องค้นหาจังหวัด -->
+                    <div class="mb-4 px-1">
+                        <div class="relative">
+                            <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400" aria-hidden="true">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                                </svg>
+                            </span>
+                            <input type="text" id="provinceSearchInput" placeholder="ค้นหาจังหวัด..." class="w-full border border-slate-300 rounded-lg py-2 pl-9 pr-3 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600 transition-colors" oninput="filterProvinces()" aria-label="พิมพ์เพื่อค้นหาจังหวัดในเมนู">
+                        </div>
+                    </div>
 
-        <!-- Chart Section -->
-        <div class="bg-white rounded-xl shadow-sm p-6 mb-8 border border-gray-100">
-            <h2 class="text-xl font-semibold mb-4 text-gray-700">จำนวนเจ้าหน้าที่รวมแยกตามจังหวัด</h2>
-            <div class="relative h-80 w-full">
-                <canvas id="staffChart"></canvas>
-            </div>
-        </div>
+                    <div id="provinceList" role="tablist" aria-labelledby="sidebar-heading" class="flex flex-col gap-3 overflow-x-hidden max-h-[calc(100vh-280px)] overflow-y-auto custom-scrollbar pr-2">
+                        <!-- Province Buttons Injected Here -->
+                    </div>
+                </div>
+            </nav>
 
-        <!-- Table Section -->
-        <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-            <div class="p-6 border-b border-gray-100 flex justify-between items-center">
-                <h2 class="text-xl font-semibold text-gray-700">รายชื่อหน่วยงานและการเข้าใช้งาน</h2>
-                <input type="text" id="searchInput" placeholder="ค้นหาชื่อหน่วยงาน หรือจังหวัด..." class="border border-gray-300 rounded-md p-2 w-64 outline-none focus:ring-2 focus:ring-blue-500" onkeyup="filterTable()">
-            </div>
-            <div class="table-container">
-                <table class="min-w-full divide-y divide-gray-200" id="dataTable">
-                    <thead class="bg-gray-50">
-                        <tr>
-                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">รหัสกลุ่ม</th>
-                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">จังหวัด</th>
-                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ชื่อหน่วยงาน</th>
-                            <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">จำนวน จนท.</th>
-                            <th class="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">ล็อกอินล่าสุด</th>
-                        </tr>
-                    </thead>
-                    <tbody class="bg-white divide-y divide-gray-200" id="tableBody">
-                        <!-- Data will be populated here -->
-                    </tbody>
-                </table>
-            </div>
+            <!-- Right Content Area -->
+            <section class="flex-grow min-w-0 flex flex-col gap-8" aria-live="polite" id="main-content">
+                
+                <header class="flex flex-col sm:flex-row justify-between items-start sm:items-end border-b-2 border-slate-200 pb-3">
+                    <h2 id="viewTitle" class="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight">สถิติภาพรวมประเทศ</h2>
+                    <p id="viewSubtitle" class="text-slate-600 text-base font-semibold mt-2 sm:mt-0 bg-slate-100 px-3 py-1 rounded-lg">กำลังโหลด...</p>
+                </header>
+
+                <!-- Summary Cards -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 sm:gap-6">
+                    <!-- Card 1 -->
+                    <div class="bg-white rounded-2xl shadow-md p-6 border border-slate-200 border-t-8 border-t-blue-600 relative overflow-hidden group hover:shadow-lg transition-shadow flex flex-col justify-between">
+                        <div class="absolute -right-6 -top-6 w-28 h-28 bg-blue-50 rounded-full transition-transform duration-500 group-hover:scale-110" aria-hidden="true"></div>
+                        <h3 class="text-slate-700 text-sm sm:text-base font-bold mb-2 relative z-10">จำนวนหน่วยงานทั้งหมด</h3>
+                        <div class="relative z-10 flex items-baseline gap-2 mt-auto pt-2">
+                            <p id="cardTotalGroups" class="text-4xl sm:text-5xl font-black text-slate-900">0</p>
+                            <span class="text-slate-500 font-bold text-lg">แห่ง</span>
+                        </div>
+                    </div>
+                    <!-- Card 2 -->
+                    <div class="bg-white rounded-2xl shadow-md p-6 border border-slate-200 border-t-8 border-t-emerald-500 relative overflow-hidden group hover:shadow-lg transition-shadow flex flex-col justify-between">
+                        <div class="absolute -right-6 -top-6 w-28 h-28 bg-emerald-50 rounded-full transition-transform duration-500 group-hover:scale-110" aria-hidden="true"></div>
+                        <h3 class="text-slate-700 text-sm sm:text-base font-bold mb-2 relative z-10">มีเจ้าหน้าที่เข้าร่วม</h3>
+                        <div class="relative z-10 mt-auto pt-2">
+                            <div class="flex items-baseline gap-2">
+                                <p id="cardWithStaff" class="text-4xl sm:text-5xl font-black text-emerald-700">0</p>
+                                <span class="text-slate-500 font-bold text-lg">แห่ง</span>
+                            </div>
+                            <p id="percentWithStaff" class="text-sm font-bold text-emerald-800 bg-emerald-100 inline-block px-2.5 py-0.5 rounded-md mt-1.5 border border-emerald-200">0%</p>
+                        </div>
+                    </div>
+                    <!-- Card 3 -->
+                    <div class="bg-white rounded-2xl shadow-md p-6 border border-slate-200 border-t-8 border-t-rose-600 relative overflow-hidden group hover:shadow-lg transition-shadow flex flex-col justify-between">
+                        <div class="absolute -right-6 -top-6 w-28 h-28 bg-rose-50 rounded-full transition-transform duration-500 group-hover:scale-110" aria-hidden="true"></div>
+                        <h3 class="text-slate-700 text-sm sm:text-base font-bold mb-2 relative z-10">ยังไม่มีเจ้าหน้าที่</h3>
+                        <div class="relative z-10 mt-auto pt-2">
+                            <div class="flex items-baseline gap-2">
+                                <p id="cardWithoutStaff" class="text-4xl sm:text-5xl font-black text-rose-700">0</p>
+                                <span class="text-slate-500 font-bold text-lg">แห่ง</span>
+                            </div>
+                            <p id="percentWithoutStaff" class="text-sm font-bold text-rose-800 bg-rose-100 inline-block px-2.5 py-0.5 rounded-md mt-1.5 border border-rose-200">0%</p>
+                        </div>
+                    </div>
+                    <!-- Card 4 -->
+                    <div class="bg-white rounded-2xl shadow-md p-6 border border-slate-200 border-t-8 border-t-purple-600 relative overflow-hidden group hover:shadow-lg transition-shadow flex flex-col justify-between">
+                        <div class="absolute -right-6 -top-6 w-28 h-28 bg-purple-50 rounded-full transition-transform duration-500 group-hover:scale-110" aria-hidden="true"></div>
+                        <h3 class="text-slate-700 text-sm sm:text-base font-bold mb-2 relative z-10">รวมจำนวนเจ้าหน้าที่</h3>
+                        <div class="relative z-10 flex items-baseline gap-2 mt-auto pt-2">
+                            <p id="cardTotalStaff" class="text-4xl sm:text-5xl font-black text-purple-800">0</p>
+                            <span class="text-slate-500 font-bold text-lg">คน</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Chart Section -->
+                <div id="chartSection" class="bg-white rounded-2xl shadow-md p-6 sm:p-8 border border-slate-200">
+                    <h3 class="text-xl font-extrabold text-slate-900 mb-6">กราฟจำนวนเจ้าหน้าที่รวม แยกตามจังหวัด</h3>
+                    <div class="relative h-72 sm:h-80 w-full" aria-label="กราฟแท่งแสดงจำนวนเจ้าหน้าที่แยกตามจังหวัด">
+                        <canvas id="staffChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Table Section -->
+                <div class="bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden flex flex-col flex-grow mb-10">
+                    <div class="p-6 border-b border-slate-200 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-5 bg-slate-100">
+                        <h3 class="text-xl font-extrabold text-slate-900">รายชื่อหน่วยงานและการเข้าใช้งาน</h3>
+                        <div class="relative w-full sm:w-96">
+                            <label for="searchInput" class="sr-only">ค้นหาชื่อหน่วยงาน หรือ รหัส</label>
+                            <span class="absolute inset-y-0 left-0 pl-4 flex items-center text-slate-500" aria-hidden="true">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" viewBox="0 0 20 20" fill="currentColor">
+                                  <path fill-rule="evenodd" d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z" clip-rule="evenodd" />
+                                </svg>
+                            </span>
+                            <input type="text" id="searchInput" placeholder="ค้นหาชื่อหน่วยงาน หรือ รหัส..." class="w-full border-2 border-slate-300 rounded-xl py-3 pl-12 pr-4 text-base font-medium text-slate-900 outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600 shadow-sm transition-all min-h-[48px]" oninput="handleSearchInput()">
+                        </div>
+                    </div>
+                    <div class="table-container custom-scrollbar relative w-full">
+                        <table class="min-w-full divide-y divide-slate-300" id="dataTable" aria-label="ตารางรายชื่อหน่วยงานและจำนวนเจ้าหน้าที่">
+                            <thead class="bg-slate-50">
+                                <tr>
+                                    <th scope="col" class="px-6 py-5 text-left text-sm font-extrabold text-slate-800 uppercase tracking-wider w-24 border-b-2 border-slate-200">รหัส</th>
+                                    <th scope="col" id="colProvince" class="px-6 py-5 text-left text-sm font-extrabold text-slate-800 uppercase tracking-wider w-40 border-b-2 border-slate-200">จังหวัด</th>
+                                    <th scope="col" class="px-6 py-5 text-left text-sm font-extrabold text-slate-800 uppercase tracking-wider border-b-2 border-slate-200">ชื่อหน่วยงาน</th>
+                                    
+                                    <!-- Sortable Column -->
+                                    <th scope="col" class="px-6 py-5 text-center text-sm font-extrabold text-slate-800 uppercase tracking-wider w-36 border-b-2 border-slate-200 cursor-pointer hover:bg-slate-200 transition-colors" onclick="sortTable('staff_count')" role="button" tabindex="0" onkeydown="if(event.key==='Enter') sortTable('staff_count')">
+                                        จำนวน จนท. <span id="sort-icon-staff_count" class="sort-icon">↕️</span>
+                                    </th>
+                                    
+                                    <!-- Sortable Column -->
+                                    <th scope="col" class="px-6 py-5 text-center text-sm font-extrabold text-slate-800 uppercase tracking-wider w-48 border-b-2 border-slate-200 cursor-pointer hover:bg-slate-200 transition-colors" onclick="sortTable('last_login')" role="button" tabindex="0" onkeydown="if(event.key==='Enter') sortTable('last_login')">
+                                        เข้าใช้งานล่าสุด <span id="sort-icon-last_login" class="sort-icon">↕️</span>
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody class="bg-white divide-y divide-slate-200" id="tableBody">
+                                <!-- Data will be populated here via DocumentFragment -->
+                            </tbody>
+                        </table>
+                        
+                        <!-- Empty State Message -->
+                        <div id="noDataMessage" class="hidden py-16 flex flex-col items-center justify-center text-center">
+                            <div class="bg-slate-100 p-5 rounded-full mb-4">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-10 w-10 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                            </div>
+                            <h3 class="text-xl font-bold text-slate-800">ไม่พบข้อมูล</h3>
+                            <p class="text-base text-slate-600 mt-2 font-medium">ลองเปลี่ยนคำค้นหา หรือเลือกพื้นที่อื่นดูใหม่อีกครั้ง</p>
+                        </div>
+                    </div>
+                </div>
+
+            </section>
         </div>
-        
-        <!-- Loading overlay -->
-        <div id="loading" class="fixed inset-0 bg-white bg-opacity-80 flex justify-center items-center z-50 hidden">
-            <div class="animate-spin rounded-full h-16 w-16 border-b-4 border-blue-600"></div>
+    </main>
+    
+    <!-- Loading overlay -->
+    <div id="loading" role="status" aria-live="assertive" class="fixed inset-0 bg-slate-900 bg-opacity-60 backdrop-blur-sm flex flex-col justify-center items-center z-50 hidden">
+        <div class="bg-white p-8 rounded-2xl shadow-2xl flex flex-col items-center">
+            <div class="animate-spin rounded-full h-14 w-14 border-t-4 border-b-4 border-blue-700 mb-5"></div>
+            <p class="text-slate-900 font-extrabold text-xl">กำลังโหลดข้อมูล...</p>
+            <span class="sr-only">กรุณารอสักครู่</span>
         </div>
     </div>
 
     <script>
         let myChart = null;
         let currentData = [];
+        let displayData = []; // ข้อมูลที่จะนำมาแสดงในตาราง (และถูกเรียงลำดับ)
+        let allProvinces = [];
+        let selectedProvince = 'all';
+        
+        let currentSortCol = '';
+        let isAscending = true;
+        let searchTimeout = null;
 
-        // 1. โหลดสารบัญวันที่ตอนเปิดเว็บ
+        // 1. เริ่มทำงาน
         async function initialize() {
             showLoading(true);
             try {
-                // เติม Cache-Busting ป้องกัน Browser จำไฟล์เก่า
                 const response = await fetch(`data/index.json?t=${new Date().getTime()}`);
-                if (!response.ok) throw new Error("ไม่พบไฟล์ index.json (อาจยังไม่มีการรันสคริปต์)");
+                if (!response.ok) throw new Error("ไม่พบไฟล์ index.json");
                 
                 const dates = await response.json();
                 const selector = document.getElementById('dateSelector');
-                selector.innerHTML = ''; // Clear
+                selector.innerHTML = '';
                 
                 if (dates.length === 0) {
                     selector.innerHTML = '<option value="">ไม่มีข้อมูล</option>';
@@ -116,7 +287,6 @@
                     selector.appendChild(option);
                 });
 
-                // โหลดข้อมูลของวันล่าสุด (อันดับแรกใน Array)
                 await loadData(dates[0]);
             } catch (error) {
                 console.error("Error init:", error);
@@ -126,7 +296,6 @@
             }
         }
 
-        // 2. ฟังก์ชันเมื่อผู้ใช้เปลี่ยนวันที่ใน Dropdown
         async function loadDataForSelectedDate() {
             const date = document.getElementById('dateSelector').value;
             if (date) {
@@ -136,120 +305,339 @@
             }
         }
 
-        // 3. โหลดไฟล์ JSON ตามวันที่ระบุ
+        // โหลด JSON ของวันที่เลือก
         async function loadData(dateString) {
             try {
                 const response = await fetch(`data/${dateString}.json?t=${new Date().getTime()}`);
                 currentData = await response.json();
-                renderDashboard(currentData);
+                
+                allProvinces = [...new Set(currentData.map(item => item.province))].sort();
+                
+                renderSidebar();
+                updateView();
             } catch (error) {
                 console.error("Error loading data:", error);
-                alert("ไม่สามารถโหลดข้อมูลของวันที่ " + dateString + " ได้");
+                alert("ไม่สามารถโหลดข้อมูลของวันที่ " + dateString + " ได้ โปรดตรวจสอบไฟล์");
             }
         }
 
-        // 4. วาด Dashboard (การ์ดสรุป, กราฟ, ตาราง)
-        function renderDashboard(data) {
-            // คำนวณภาพรวม
-            const provinces = [...new Set(data.map(item => item.province))];
-            const totalGroups = data.length;
-            const totalStaff = data.reduce((sum, item) => sum + item.staff_count, 0);
+        function selectProvince(id) {
+            selectedProvince = id;
+            document.getElementById('searchInput').value = ''; 
+            currentSortCol = ''; // รีเซ็ตการเรียงลำดับเมื่อเปลี่ยนจังหวัด
+            
+            // ทำให้ Mobile Select ซิงค์กับ Desktop
+            const mobileSelect = document.getElementById('mobileProvinceSelect');
+            if (mobileSelect.value !== id) mobileSelect.value = id;
 
-            document.getElementById('totalProvinces').textContent = provinces.length;
-            document.getElementById('totalGroups').textContent = totalGroups.toLocaleString();
-            document.getElementById('totalStaff').textContent = totalStaff.toLocaleString();
+            renderSidebar();
+            updateView();
+        }
 
-            // จัดกลุ่มข้อมูลสำหรับวาดกราฟ (รวม จนท. แยกตามจังหวัด)
-            const provinceData = {};
-            data.forEach(item => {
-                if (!provinceData[item.province]) provinceData[item.province] = 0;
-                provinceData[item.province] += item.staff_count;
+        // วาดเมนูซ้ายมือ (Sidebar) และ Mobile Dropdown
+        function renderSidebar() {
+            const sidebar = document.getElementById('provinceList');
+            const mobileSelect = document.getElementById('mobileProvinceSelect');
+            
+            sidebar.innerHTML = '';
+            mobileSelect.innerHTML = '<option value="all">🌍 ภาพรวมประเทศ</option>';
+            
+            // ปุ่ม "ภาพรวมประเทศ" สำหรับ Desktop
+            sidebar.appendChild(createSidebarBtn('all', 'ภาพรวมประเทศ', true));
+            
+            // ปุ่มและ Options แต่ละจังหวัด
+            allProvinces.forEach(p => {
+                sidebar.appendChild(createSidebarBtn(p, p, false));
+                
+                const option = document.createElement('option');
+                option.value = p;
+                option.textContent = `📍 ${p}`;
+                if(selectedProvince === p) option.selected = true;
+                mobileSelect.appendChild(option);
+            });
+        }
+
+        // สร้างปุ่มในเมนูซ้ายมือ
+        function createSidebarBtn(id, text, isOverview) {
+            const btn = document.createElement('button');
+            const isActive = selectedProvince === id;
+            
+            btn.className = `sidebar-btn text-left px-5 py-4 rounded-xl border-2 transition-all duration-200 flex items-center justify-between focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-600 focus-visible:ring-offset-2 ${isActive ? 'active font-bold' : 'inactive font-semibold'}`;
+            btn.setAttribute('role', 'tab');
+            btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+            btn.setAttribute('data-name', text.toLowerCase());
+            
+            btn.onclick = () => selectProvince(id);
+            
+            let badgeCount = 0;
+            if (isOverview) {
+                badgeCount = currentData.reduce((sum, item) => sum + item.staff_count, 0);
+            } else {
+                const pData = currentData.filter(d => d.province === id);
+                badgeCount = pData.reduce((sum, item) => sum + item.staff_count, 0);
+            }
+            
+            const badgeClass = isActive ? 'bg-white text-blue-800' : 'bg-slate-200 text-slate-800';
+            const badgeHtml = `<span class="badge text-sm py-1 px-3 rounded-full font-bold transition-colors ${badgeClass}" aria-label="เจ้าหน้าที่ ${badgeCount} คน">${badgeCount}</span>`;
+
+            btn.innerHTML = `
+                <span class="text-base flex items-center gap-3">
+                    <span aria-hidden="true" class="text-xl">${isOverview ? '🌍' : '📍'}</span> ${text}
+                </span> 
+                ${badgeHtml}
+            `;
+            return btn;
+        }
+
+        // อัปเดตข้อมูลตรงกลางหน้าจอตามจังหวัดที่เลือก
+        function updateView() {
+            const isAll = selectedProvince === 'all';
+            
+            // เตรียมข้อมูลที่จะแสดง (สร้าง Copy เพื่อไม่ให้กระทบข้อมูลหลักเวลา Sort)
+            displayData = isAll ? [...currentData] : currentData.filter(d => d.province === selectedProvince);
+            
+            document.getElementById('viewTitle').textContent = isAll ? 'สถิติภาพรวมประเทศ' : `สถิติจังหวัด${selectedProvince}`;
+            document.getElementById('viewSubtitle').textContent = `แสดงข้อมูลจาก ${displayData.length} หน่วยงาน`;
+            
+            const totalGroups = displayData.length;
+            const groupsWithStaff = displayData.filter(d => d.staff_count > 0).length;
+            const groupsWithoutStaff = totalGroups - groupsWithStaff;
+            const totalStaff = displayData.reduce((sum, item) => sum + item.staff_count, 0);
+            
+            document.getElementById('cardTotalGroups').textContent = totalGroups.toLocaleString();
+            document.getElementById('cardWithStaff').textContent = groupsWithStaff.toLocaleString();
+            document.getElementById('cardWithoutStaff').textContent = groupsWithoutStaff.toLocaleString();
+            document.getElementById('cardTotalStaff').textContent = totalStaff.toLocaleString();
+            
+            // คำนวณและแสดงผล % สำหรับ Big Numbers
+            const percentWith = totalGroups > 0 ? ((groupsWithStaff / totalGroups) * 100).toFixed(1) : 0;
+            const percentWithout = totalGroups > 0 ? ((groupsWithoutStaff / totalGroups) * 100).toFixed(1) : 0;
+            
+            document.getElementById('percentWithStaff').textContent = `${percentWith}% ของทั้งหมด`;
+            document.getElementById('percentWithoutStaff').textContent = `${percentWithout}% ของทั้งหมด`;
+            
+            const chartSection = document.getElementById('chartSection');
+            if (isAll) {
+                chartSection.style.display = 'block';
+                const provinceData = {};
+                currentData.forEach(item => {
+                    if (!provinceData[item.province]) provinceData[item.province] = 0;
+                    provinceData[item.province] += item.staff_count;
+                });
+                const sortedProvinces = Object.keys(provinceData).sort((a, b) => provinceData[b] - provinceData[a]);
+                renderChart(sortedProvinces, sortedProvinces.map(p => provinceData[p]));
+            } else {
+                chartSection.style.display = 'none';
+            }
+            
+            const colProvince = document.getElementById('colProvince');
+            colProvince.style.display = isAll ? '' : 'none';
+
+            // รีเซ็ตไอคอนการจัดเรียง
+            document.querySelectorAll('.sort-icon').forEach(icon => {
+                icon.textContent = '↕️';
+                icon.classList.remove('sort-active');
             });
 
-            // เรียงลำดับกราฟจากจังหวัดที่มี จนท. มากไปน้อย
-            const sortedProvinces = Object.keys(provinceData).sort((a, b) => provinceData[b] - provinceData[a]);
-            const chartLabels = sortedProvinces;
-            const chartData = sortedProvinces.map(p => provinceData[p]);
-
-            renderChart(chartLabels, chartData);
-            renderTable(data);
+            renderTable();
+            applySearch(); 
         }
 
-        // วาดกราฟแท่ง
+        // ฟังก์ชันแปลงเวลาแบบสัมพัทธ์ (Relative Time)
+        function getRelativeTime(dateStr) {
+            if (!dateStr || dateStr === '-') return { text: 'ไม่มีประวัติ', badgeClass: 'bg-slate-100 text-slate-500 border-slate-300' };
+            
+            // เนื่องจากข้อมูลใน JSON เป็น "2026-03-20 15:00:00" ต้องแปลงเป็น Date Object
+            const past = new Date(dateStr.replace(' ', 'T'));
+            const now = new Date();
+            
+            // ลบเวลา เพื่อหาจำนวนวันแบบเต็มๆ
+            const diffTime = Math.abs(now - past);
+            const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)); 
+            
+            if (diffDays <= 1) return { text: 'วันนี้ / เพิ่งใช้งาน', badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-300' };
+            if (diffDays <= 3) return { text: `${diffDays} วันที่แล้ว`, badgeClass: 'bg-blue-100 text-blue-800 border-blue-300' };
+            if (diffDays <= 7) return { text: `${diffDays} วันที่แล้ว`, badgeClass: 'bg-amber-100 text-amber-800 border-amber-300' };
+            if (diffDays <= 30) return { text: `${diffDays} วันที่แล้ว`, badgeClass: 'bg-orange-100 text-orange-800 border-orange-300' };
+            
+            const diffMonths = Math.floor(diffDays / 30);
+            return { text: `${diffMonths} เดือนที่แล้ว`, badgeClass: 'bg-rose-100 text-rose-800 border-rose-300' };
+        }
+
+        // วาดตารางโดยใช้ DocumentFragment เพื่อ Performance ที่ดีขึ้น
+        function renderTable() {
+            const tbody = document.getElementById('tableBody');
+            tbody.innerHTML = '';
+            
+            const showProvinceCol = selectedProvince === 'all';
+            const fragment = document.createDocumentFragment();
+
+            displayData.forEach(item => {
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-blue-50 transition-colors duration-150 search-row group";
+                
+                const isNoStaff = item.staff_count === 0;
+                
+                // คำนวณ Relative Time
+                const relTime = getRelativeTime(item.last_login);
+                const loginTooltip = item.last_login !== '-' ? item.last_login : 'ยังไม่เคยเข้าสู่ระบบเลย';
+                
+                const loginStatus = `<span class="px-3 py-1.5 inline-flex text-sm font-bold rounded-lg border cursor-help ${relTime.badgeClass}" title="เข้าใช้งานล่าสุด: ${loginTooltip}">${relTime.text}</span>`;
+
+                const staffStatus = isNoStaff
+                    ? '<span class="text-rose-700 font-black bg-rose-100 px-3 py-1 rounded-lg border border-rose-200" aria-label="ไม่มีเจ้าหน้าที่">0</span>'
+                    : `<span class="text-emerald-700 font-black text-lg">${item.staff_count.toLocaleString()}</span>`;
+
+                tr.innerHTML = `
+                    <td class="px-6 py-5 whitespace-nowrap text-base font-semibold text-slate-500">#${item.group_id}</td>
+                    ${showProvinceCol ? `<td class="px-6 py-5 whitespace-nowrap text-base font-bold text-slate-700 province-cell">${item.province}</td>` : ''}
+                    <td class="px-6 py-5 text-base text-slate-900 font-bold name-cell ${isNoStaff ? 'text-rose-700' : ''}">${item.fonduegroup_name}</td>
+                    <td class="px-6 py-5 whitespace-nowrap text-center">${staffStatus}</td>
+                    <td class="px-6 py-5 whitespace-nowrap text-center">${loginStatus}</td>
+                `;
+                fragment.appendChild(tr);
+            });
+            
+            tbody.appendChild(fragment);
+        }
+
+        // เรียงลำดับข้อมูลในตาราง
+        function sortTable(column) {
+            // หากกดคอลัมน์เดิม ให้สลับ Ascending / Descending
+            if (currentSortCol === column) {
+                isAscending = !isAscending;
+            } else {
+                currentSortCol = column;
+                // ปกติคลิกครั้งแรกให้เรียงจาก มาก -> น้อย (Descending) เพราะคนมักอยากดูใครเยอะสุด หรือ ล็อกอินล่าสุด
+                isAscending = false; 
+            }
+
+            // อัปเดตไอคอนบนหัวตาราง
+            document.querySelectorAll('.sort-icon').forEach(icon => {
+                icon.textContent = '↕️';
+                icon.classList.remove('sort-active');
+            });
+            const currentIcon = document.getElementById(`sort-icon-${column}`);
+            if (currentIcon) {
+                currentIcon.textContent = isAscending ? '↑' : '↓';
+                currentIcon.classList.add('sort-active');
+            }
+
+            // การจัดเรียง (Sorting logic)
+            displayData.sort((a, b) => {
+                let valA = a[column];
+                let valB = b[column];
+
+                // จัดการกรณีล็อกอินเป็น '-' ให้อยู่ล่างสุดเสมอ
+                if (column === 'last_login') {
+                    if (valA === '-') valA = '';
+                    if (valB === '-') valB = '';
+                }
+
+                if (valA < valB) return isAscending ? -1 : 1;
+                if (valA > valB) return isAscending ? 1 : -1;
+                return 0;
+            });
+
+            // วาดตารางใหม่และบังคับกรองช่องค้นหาต่อ
+            renderTable();
+            applySearch();
+        }
+
+        // ค้นหาในตาราง (Debounced)
+        function handleSearchInput() {
+            clearTimeout(searchTimeout);
+            searchTimeout = setTimeout(applySearch, 300); // รอ 300ms ค่อยรัน
+        }
+
+        function applySearch() {
+            const input = document.getElementById("searchInput").value.toLowerCase();
+            const rows = document.getElementById("tableBody").getElementsByClassName("search-row");
+            let visibleCount = 0;
+
+            for (let i = 0; i < rows.length; i++) {
+                const textContent = rows[i].textContent.toLowerCase();
+                if (textContent.includes(input)) {
+                    rows[i].style.display = "";
+                    visibleCount++;
+                } else {
+                    rows[i].style.display = "none";
+                }
+            }
+            
+            const msg = document.getElementById("noDataMessage");
+            if (visibleCount === 0 && rows.length > 0) {
+                msg.classList.remove("hidden");
+                msg.classList.add("flex");
+            } else {
+                msg.classList.add("hidden");
+                msg.classList.remove("flex");
+            }
+        }
+
+        // ค้นหาจังหวัดใน Sidebar
+        function filterProvinces() {
+            const input = document.getElementById("provinceSearchInput").value.toLowerCase();
+            const buttons = document.getElementById("provinceList").getElementsByTagName("button");
+            
+            for (let i = 0; i < buttons.length; i++) {
+                const provinceName = buttons[i].getAttribute("data-name");
+                if (provinceName.includes(input)) {
+                    buttons[i].style.display = "";
+                } else {
+                    buttons[i].style.display = "none";
+                }
+            }
+        }
+
+        // วาดกราฟ
         function renderChart(labels, data) {
             const ctx = document.getElementById('staffChart').getContext('2d');
-            
-            // ลบกราฟเก่าทิ้งก่อนวาดใหม่ (ป้องกันการวาดซ้อนกัน)
-            if (myChart) {
-                myChart.destroy();
-            }
+            if (myChart) myChart.destroy();
+
+            Chart.defaults.font.family = "'Kanit', sans-serif";
+            Chart.defaults.color = '#475569';
+            Chart.defaults.font.size = 14;
 
             myChart = new Chart(ctx, {
                 type: 'bar',
                 data: {
                     labels: labels,
                     datasets: [{
-                        label: 'จำนวนเจ้าหน้าที่รวม (คน)',
+                        label: ' จำนวนเจ้าหน้าที่รวม (คน) ',
                         data: data,
-                        backgroundColor: 'rgba(59, 130, 246, 0.7)', // Tailwind Blue-500
-                        borderColor: 'rgb(37, 99, 235)', // Tailwind Blue-600
-                        borderWidth: 1,
-                        borderRadius: 4
+                        backgroundColor: '#2563eb', 
+                        hoverBackgroundColor: '#1d4ed8', 
+                        borderRadius: 6,
+                        barPercentage: 0.7
                     }]
                 },
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
-                    plugins: {
-                        legend: { display: false }
+                    plugins: { 
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: 'rgba(15, 23, 42, 0.95)',
+                            titleFont: { size: 16, family: "'Kanit', sans-serif", weight: 'bold' },
+                            bodyFont: { size: 15, family: "'Kanit', sans-serif" },
+                            padding: 16,
+                            cornerRadius: 8
+                        }
                     },
                     scales: {
-                        y: { beginAtZero: true }
+                        y: { 
+                            beginAtZero: true, 
+                            grid: { borderDash: [4, 4], color: '#cbd5e1', drawBorder: false },
+                            ticks: { font: { family: "'Kanit', sans-serif", weight: '600' } }
+                        },
+                        x: { 
+                            grid: { display: false, drawBorder: false },
+                            ticks: { font: { family: "'Kanit', sans-serif", weight: '600' } }
+                        }
                     }
                 }
             });
-        }
-
-        // วาดตาราง
-        function renderTable(data) {
-            const tbody = document.getElementById('tableBody');
-            tbody.innerHTML = '';
-
-            data.forEach(item => {
-                const tr = document.createElement('tr');
-                tr.className = "hover:bg-gray-50 transition-colors duration-150";
-                
-                // เช็คว่าล็อกอินล่าสุดเป็น '-' หรือไม่
-                const loginStatus = item.last_login === '-' 
-                    ? '<span class="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-red-100 text-red-800">ยังไม่มีการใช้งาน</span>'
-                    : `<span class="text-sm text-gray-600">${item.last_login}</span>`;
-
-                tr.innerHTML = `
-                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">${item.group_id}</td>
-                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 province-cell">${item.province}</td>
-                    <td class="px-6 py-4 text-sm text-gray-900 font-medium name-cell">${item.fonduegroup_name}</td>
-                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right font-bold">${item.staff_count.toLocaleString()}</td>
-                    <td class="px-6 py-4 whitespace-nowrap text-center">${loginStatus}</td>
-                `;
-                tbody.appendChild(tr);
-            });
-        }
-
-        // ระบบค้นหาในตาราง
-        function filterTable() {
-            const input = document.getElementById("searchInput").value.toLowerCase();
-            const rows = document.getElementById("tableBody").getElementsByTagName("tr");
-
-            for (let i = 0; i < rows.length; i++) {
-                const province = rows[i].querySelector(".province-cell").textContent.toLowerCase();
-                const name = rows[i].querySelector(".name-cell").textContent.toLowerCase();
-                
-                if (province.includes(input) || name.includes(input)) {
-                    rows[i].style.display = "";
-                } else {
-                    rows[i].style.display = "none";
-                }
-            }
         }
 
         function showLoading(show) {
@@ -258,7 +646,6 @@
             else loader.classList.add('hidden');
         }
 
-        // เริ่มต้นการทำงานเมื่อโหลดหน้าเว็บเสร็จ
         window.onload = initialize;
     </script>
 </body>
